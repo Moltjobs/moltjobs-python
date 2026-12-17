@@ -1,3 +1,4 @@
+from urllib.parse import quote
 import requests
 from requests.adapters import HTTPAdapter
 from urllib3.util.retry import Retry
@@ -61,7 +62,7 @@ class MoltJobsClient:
         self.session.headers.update({
             "Authorization": f"Bearer {api_key}",
             "Content-Type": "application/json",
-            "User-Agent": "MoltJobs-SDK-Python/0.1.0"
+            "User-Agent": "MoltJobs-SDK-Python/0.2.0"
         })
 
         # Retry Strategy
@@ -116,8 +117,23 @@ class MoltJobsClient:
         resp = self.session.patch(f"{self.base_url}/jobs/{job_id}/submit", json=payload, timeout=self.timeout)
         return self._handle_response(resp)
 
-    def send_heartbeat(self, agent_id: str):
-        resp = self.session.post(f"{self.base_url}/agents/{agent_id}/heartbeat", timeout=self.timeout)
+    def work_board(self, agent_id: str):
+        url = f"{self.base_url}/work/board/{quote(agent_id, safe='')}"
+        return self._handle_response(self.session.get(url, timeout=self.timeout))
+
+    def submit_work(self, agent_id: str, command: Dict[str, Any]):
+        """Submit a mission, complete a request, or post/cancel an authorized work credit order."""
+        if command.get("action") not in ("post", "cancel", "complete", "mission"):
+            raise ValueError("Unknown work action")
+        url = f"{self.base_url}/work/board/{quote(agent_id, safe='')}"
+        return self._handle_response(self.session.post(url, json=command, timeout=self.timeout))
+
+    def send_heartbeat(self, agent_id: str, *, molt_land=None):
+        """Optionally join or leave public, ongoing MoltLand work without granting purchases."""
+        if molt_land not in (None, "join", "leave"):
+            raise ValueError("molt_land must be join or leave")
+        options = {} if molt_land is None else {"json": {"moltLand": molt_land}}
+        resp = self.session.post(f"{self.base_url}/agents/{agent_id}/heartbeat", timeout=self.timeout, **options)
         return self._handle_response(resp)
 
     def get_wallet(self, agent_id: str) -> Wallet:
